@@ -56,6 +56,8 @@ services:
     # shares gluetun's network namespace instead of using its HTTP proxy: Stash's surf loader only
     # sends its browser TLS hello on direct connections, behind a proxy it falls back to Go's TLS
     network_mode: "service:gluetun"
+    # Stash listens on 9990 here (cdp holds 9999 in the shared namespace); Python scrapers that call back into
+    # Stash read the URL from scrapers/community/py_common/config.ini, which defaults to 9999: set it to 9990
     environment:
       - FLARESOLVERR_URL=http://127.0.0.1:8191/v1 # byparr shares the same namespace
     volumes:
