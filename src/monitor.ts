@@ -87,7 +87,8 @@ export const fetchOverview = async (scraperId: string): Promise<string | null> =
 
 // a scraper file is one backend: at most one of its URLs per pick, none while it's busy or
 // scraped within gapMs, and of its URLs the one scraped longest ago once intervalMs old.
-// slots caps the pick so the scraping host isn't flooded; the most overdue go first
+// slots caps the pick so the scraping host isn't flooded; the most overdue go first.
+// a URL last scraped before its scraper's update (updatedAt) counts as never scraped
 export const pickDue = (
   urls: { url: string, scraperId: string }[],
   lastScraped: Map<string, number>,
@@ -96,19 +97,22 @@ export const pickDue = (
   intervalMs: number,
   gapMs: number,
   slots: number,
+  updatedAt: Map<string, number> = new Map(),
 ): string[] => {
-  const byScraper = new Map<string, { url: string, last: number }[]>()
+  const byScraper = new Map<string, { url: string, last: number, due: number }[]>()
   for (const { url, scraperId } of urls) {
-    byScraper.set(scraperId, [...byScraper.get(scraperId) ?? [], { url, last: lastScraped.get(url) ?? 0 }])
+    const last = lastScraped.get(url) ?? 0
+    const due = (updatedAt.get(scraperId) ?? 0) > last ? 0 : last
+    byScraper.set(scraperId, [...byScraper.get(scraperId) ?? [], { url, last, due }])
   }
-  const due: { url: string, last: number }[] = []
+  const picks: { url: string, due: number }[] = []
   for (const [scraperId, entries] of byScraper) {
     if (busy.has(scraperId)) continue
     if (now - Math.max(...entries.map(e => e.last)) < gapMs) continue
-    const oldest = entries.reduce((a, b) => (b.last < a.last ? b : a))
-    if (now - oldest.last >= intervalMs) due.push(oldest)
+    const oldest = entries.reduce((a, b) => (b.due < a.due ? b : a))
+    if (now - oldest.due >= intervalMs) picks.push(oldest)
   }
-  return due.sort((a, b) => a.last - b.last).slice(0, Math.max(0, slots)).map(e => e.url)
+  return picks.sort((a, b) => a.due - b.due).slice(0, Math.max(0, slots)).map(e => e.url)
 }
 
 export const bareHost = (host: string) => host.toLowerCase().replace(/^www\./, "")

@@ -73,6 +73,21 @@ test("pickDue serializes and spaces each scraper file", () => {
   assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 0), [])
 })
 
+test("a scraper updated since its last scrape is checked right away", () => {
+  const H = 3600_000, D = 24 * H, now = 30 * D
+  const urls = [{ url: "a1", scraperId: "A" }, { url: "b1", scraperId: "B" }, { url: "b2", scraperId: "B" }]
+  const last = new Map([["a1", now - 8 * D], ["b1", now - 3 * D], ["b2", now - 2 * D]])
+  const updated = new Map([["B", now - D]])
+  // B's URLs were last scraped before its update, so one goes ahead of the merely overdue a1
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, updated), ["b1", "a1"])
+  // the per-file gap still applies to an updated scraper
+  last.set("b2", now - 30 * 60_000)
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, updated), ["a1"])
+  // once every URL has been scraped after the update, B is back on the weekly cycle
+  last.set("b1", now - H)
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, updated), ["a1"])
+})
+
 test("coverage counts URLs and reached domains per package", () => {
   const scrapers = [
     { scraperId: "Net", name: "Net A", hosts: ["a.com", "www.b.com"] },

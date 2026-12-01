@@ -347,8 +347,10 @@ const scheduleTick = async () => {
   const urls = await listMonitorUrls()
   // any stored scrape counts, including public users', so the schedule never piles on top of them
   const lastScraped = new Map((await getLatestResults(urls.map(u => u.url))).map(doc => [doc._id, Date.parse(doc.date) || 0]))
+  // a scraper's version date: URLs last scraped before it are re-checked ahead of the weekly cycle
+  const updatedAt = new Map((await new StashApp().getInstalledScrapers()).map(pkg => [pkg.package_id, Date.parse(pkg.date) || 0]))
   const DAY = 24 * 3600_000
-  for (const url of pickDue(urls, lastScraped, scheduledBusy, Date.now(), 7 * DAY, SCRAPER_GAP, MAX_SCHEDULED_SCRAPES - scheduledBusy.size)) {
+  for (const url of pickDue(urls, lastScraped, scheduledBusy, Date.now(), 7 * DAY, SCRAPER_GAP, MAX_SCHEDULED_SCRAPES - scheduledBusy.size, updatedAt)) {
     const monitored = urls.find(u => u.url === url)!
     scheduledBusy.add(monitored.scraperId)
     runMonitorScrape(monitored)
