@@ -55,6 +55,8 @@ export class StashApp {
       // update user agent
       getChromeUA()
         .then(userAgent => this.updateUA(userAgent))
+      // scraper diagnostics (xpath matches, Python stderr) only enter Stash's log cache at Debug
+      await this.setLogLevel("Debug")
       console.log("Scrapers updated")
       // reload scrapers
       await this.reloadScrapers()
@@ -137,6 +139,9 @@ export class StashApp {
       const t = new Date(log.time).getTime()
       return t >= start.getTime() && t <= end.getTime()
     }))
+
+  setLogLevel = async (logLevel: string): Promise<void> => this.callGQL(`mutation ($logLevel: String!) {
+    configureGeneral(input: { logLevel: $logLevel }) { logLevel }}`, { logLevel })
 
   updateUA = async (userAgent: String): Promise<void> => this.callGQL(`mutation ($userAgent: String!) {
     configureScraping(input: { scraperUserAgent: $userAgent })
