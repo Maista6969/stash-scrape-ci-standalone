@@ -5,15 +5,17 @@ import 'dotenv/config'
 import { sceneCollection } from "./db.js"
 import { describeImage } from "./utils.js"
 
-const cursor = sceneCollection.find(
+// loaded up front: workers can't share one Mongo cursor (concurrent getMore is refused)
+const docs = await sceneCollection.find(
   { "result.image": /^https:/, imageInfo: { $exists: false } },
   { projection: { jobId: 1, "result.image": 1 } },
-)
-const total = await sceneCollection.countDocuments({ "result.image": /^https:/, imageInfo: { $exists: false } })
-let done = 0, failed = 0
+).toArray()
+const total = docs.length
+let done = 0, failed = 0, next = 0
 const CONCURRENCY = 4
 const workers = Array.from({ length: CONCURRENCY }, async () => {
-  for await (const doc of cursor) {
+  while (next < docs.length) {
+    const doc = docs[next++]
     try {
       const res = await fetch(doc.result.image, { signal: AbortSignal.timeout(30_000) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
