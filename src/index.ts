@@ -232,22 +232,24 @@ router.post("/api/admin/monitor/accept", koaValidateAdmin, async (ctx) => {
   ctx.body = { accepted: fields }
 })
 
-// until: ISO date to snooze until, null to unsnooze; one of url or scraperId picks the rows
+// until: ISO date to snooze until, null to unsnooze; one of url or scraperId picks the rows;
+// note: optional reason, shown while snoozed and again when the snooze lapses
 router.post("/api/admin/monitor/snooze", koaValidateAdmin, async (ctx) => {
   const body = (ctx.request as any).body
   const until = body?.until === null ? null : new Date(body?.until)
-  if (!!body?.url === !!body?.scraperId || (until && !(until.getTime() > Date.now()))) {
+  const note = typeof body?.note === "string" ? body.note.trim().slice(0, 500) || null : null
+  if (!!body?.url === !!body?.scraperId || (until && !(until.getTime() > Date.now())) || (body?.note != null && typeof body.note !== "string")) {
     ctx.status = 400
-    ctx.body = 'Either a URL or a scraper id, plus a future date (or null) are required'
+    ctx.body = 'Either a URL or a scraper id, plus a future date (or null) and an optional note string are required'
     return
   }
-  const matched = await snoozeMonitorUrls(body.url ? { url: body.url } : { scraperId: body.scraperId }, until)
+  const matched = await snoozeMonitorUrls(body.url ? { url: body.url } : { scraperId: body.scraperId }, until, note)
   if (!matched) {
     ctx.status = 404
     ctx.body = 'Nothing monitored matches'
     return
   }
-  ctx.body = { snoozed: matched, until }
+  ctx.body = { snoozed: matched, until, note }
 })
 
 // excluded: true drops the scraper's rows and blocks imports, manual adds and auto-monitoring for it; false lifts that

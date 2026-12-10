@@ -134,6 +134,7 @@ export interface monitorUrl {
   overview?: string; // package whose overview.md listed this URL (an overview can list other scrapers' URLs)
   droppedFromOverview?: boolean;
   snoozedUntil?: Date | null; // failures are hidden, not fixed, until then; scraping continues
+  snoozeNote?: string | null; // why it was snoozed; kept after the snooze lapses until it is unsnoozed
 }
 
 export const listMonitorUrls = async (): Promise<monitorUrl[]> => {
@@ -192,8 +193,8 @@ export const removeMonitorUrl = async (url: string): Promise<boolean> => {
   return (await monitorUrlCollection.deleteOne({ url })).deletedCount > 0
 }
 
-export const snoozeMonitorUrls = async (filter: { url: string } | { scraperId: string }, until: Date | null): Promise<number> =>
-  (await monitorUrlCollection.updateMany(filter, { $set: { snoozedUntil: until } })).matchedCount
+export const snoozeMonitorUrls = async (filter: { url: string } | { scraperId: string }, until: Date | null, note: string | null = null): Promise<number> =>
+  (await monitorUrlCollection.updateMany(filter, { $set: { snoozedUntil: until, snoozeNote: until ? note : null } })).matchedCount
 
 export const acceptMonitorFields = async (url: string, fields: string[]): Promise<boolean> =>
   (await monitorUrlCollection.updateOne({ url }, { $addToSet: { accepted: { $each: fields } } })).matchedCount > 0

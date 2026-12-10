@@ -271,7 +271,7 @@
         );
         // the whole scraper file, healthy URLs included, so a later failure stays quiet until the date
         const snoozeCtl = [
-          urls.some((u) => isFailing(u) || u.suspect.length) ? snoozeSelect((days) => snooze({ scraperId }, days), "Snooze all…") : null,
+          urls.some((u) => isFailing(u) || u.suspect.length) ? snoozeSelect((days, note) => snooze({ scraperId }, days, note), "Snooze all…") : null,
           urls.some((u) => u.status === "snoozed") ? linkButton("Unsnooze all", () => snooze({ scraperId }, null)) : null,
         ];
         let reimportBtn = null;
@@ -323,13 +323,19 @@
             acceptBtn,
           ]));
         }
+        const note = u.snoozeNote ? ` — ${u.snoozeNote}` : "";
         if (u.status === "snoozed") {
           statusCell.append(el("div", { className: "small text-secondary" }, [
-            el("span", { textContent: `until ${formatDate(u.snoozedUntil)}` }),
+            el("span", { textContent: `until ${formatDate(u.snoozedUntil)}${note}` }),
             linkButton("Unsnooze", () => snooze({ url: u.url }, null)),
           ]));
         } else if (isFailing(u) || u.suspect.length) {
-          statusCell.append(snoozeSelect((days) => snooze({ url: u.url }, days), "Snooze…"));
+          // a lapsed snooze keeps its note so the reason isn't lost when the failure resurfaces
+          if (u.snoozeNote) statusCell.append(el("div", { className: "small text-secondary" }, [
+            el("span", { textContent: `snoozed until ${formatDate(u.snoozedUntil)}${note}` }),
+            linkButton("Clear", () => snooze({ url: u.url }, null)),
+          ]));
+          statusCell.append(snoozeSelect((days, note) => snooze({ url: u.url }, days, note), "Snooze…"));
         }
         if (u.latest?.error) {
           statusCell.append(el("div", { className: "small text-danger text-truncate", style: "max-width: 260px", title: u.latest.error, textContent: u.latest.error }));
@@ -504,15 +510,15 @@
           const value = select.value;
           select.value = "";
           const days = value === "custom" ? Number(prompt("Snooze for how many days?", "30")) : Number(value);
-          if (days > 0) onPick(days);
+          if (days > 0) onPick(days, prompt("Why? (optional, shown when the snooze lapses)") || null);
         });
         return select;
       }
 
-      // target is { url } or { scraperId }; days null lifts the snooze
-      function snooze(target, days) {
+      // target is { url } or { scraperId }; days null lifts the snooze and drops its note
+      function snooze(target, days, note = null) {
         const until = days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString();
-        api("/snooze", "POST", { ...target, until })
+        api("/snooze", "POST", { ...target, until, note })
           .then(loadUrls)
           .catch((err) => alert(err.message));
       }
