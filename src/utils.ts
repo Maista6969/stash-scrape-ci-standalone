@@ -5,7 +5,12 @@ import { imageInfo } from "../types/jobResult.js"
 export const helpText = `
 scrape-ci-standalone
   / - here
-  /api/result/:id - retrieve job result ({ pending: true } while still running)
+  /api/result/:id - retrieve job result ({ pending: true } while still running);
+    imageInfo { hash, width, height, bytes } describes the scraped image, since
+    the stored image URL differs for every job
+  /api/history?url= - every finished scrape of a URL, oldest first, as
+    [{ jobId, date, error, same }]; same marks a result identical to the one
+    before it (images compared by hash), so runs of same: true are one step
   /api/scrape - run a scrape job
     auth - authorization for the request
     url - the URL to scrape
@@ -38,9 +43,32 @@ scrape-ci-standalone
     DELETE /api/admin/scraper - uninstall a package
       id - required, the package id
 
+  /api/admin/monitor - monitored URLs with their latest scrape and status
+    (ok, suspect, regressed, error, snoozed, running, never)
+    GET /api/admin/monitor/coverage - scrapers with no monitored URLs yet
+    POST /api/admin/monitor/url - monitor a URL (scrapes it for the baseline)
+      url - required
+    DELETE /api/admin/monitor/url - stop monitoring a URL
+      url - required
+    POST /api/admin/monitor/scrape - re-scrape a monitored URL now
+      url - required
+    POST /api/admin/monitor/import - monitor every URL in a scraper's overview.md
+      id - required, the package id
+    POST /api/admin/monitor/accept - dismiss a "suspect" flag for fields this scene lacks
+      url - required
+      fields - required, list of field names
+    POST /api/admin/monitor/snooze - hide a failure for a while; scraping continues
+      url or scraperId - required, one of the two
+      until - required, ISO date, or null to unsnooze (also drops the note)
+      note - optional, why; shown while snoozed and again once the snooze lapses
+    POST /api/admin/monitor/exclude - drop a scraper's rows and block re-adding them
+      scraperId - required
+      excluded - required, true or false
+
   /upload - submit a new scrape job
   /admin - manage API keys
-  /scene?id=:id - view scene result
+  /monitor - monitored URLs and their status
+  /scene?id=:id - view scene result; arrows page through the URL's history
 
   apikey can be in any of the following locations:
     body.auth
