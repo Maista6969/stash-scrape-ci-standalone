@@ -1,6 +1,7 @@
 import { getCachedResult, addResult, addPendingResult, completePendingResult, listMonitorUrls, addMonitorUrls, updateMonitorUrl } from "./db.js"
 import { bareHost, nextBaseline, presentFields, MIN_FIELDS } from "./monitor.js"
 import { StashApp } from "./stash-app.js"
+import { clearBrowserCookies } from "./cdp.js"
 import { genJobID, serialized } from "./utils.js"
 import { uploadImage } from "./b2.js"
 import { consumeKeyCredit, keyStatus } from "./apikey.js"
@@ -23,6 +24,8 @@ const runScrapeJob = async (stash: StashApp, searchResult: { id: string, name: s
   // check update packages
   await stash.checkUpdatePackages()
   const { result, logs } = await serialized(async () => {
+    // Chrome being down only breaks useCDP scrapers, so the scrape still runs
+    await clearBrowserCookies().catch(err => console.error(`Clearing Chrome cookies failed:`, err.message))
     const start = new Date()
     const result = await stash.startScrape(url)
     return { result, logs: await stash.getLogs(start, new Date()) }
