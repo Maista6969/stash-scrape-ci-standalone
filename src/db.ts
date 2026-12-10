@@ -54,6 +54,13 @@ export async function completePendingResult(jobId: string, cachedResult: any, ur
   await sceneCollection.replaceOne({ jobId }, { url, ...cachedResult });
 }
 
+// every finished scrape of a URL, oldest first, without the bulky log and version blobs
+export const listResultHistory = (url: string) =>
+  sceneCollection.find({ url, pending: null })
+    .project<{ jobId: string, runnerInfo?: { date?: string }, error?: string | null, result?: Record<string, unknown> }>({ jobId: 1, "runnerInfo.date": 1, error: 1, result: 1 })
+    .sort({ _id: 1 })
+    .toArray()
+
 export async function listRecentScrapes(limit: number = 20) {
   return sceneCollection.find()
     .project({ url: 1, jobId: 1, "result.title": 1, "runnerInfo.scrapeType": 1, "runnerInfo.date": 1 })

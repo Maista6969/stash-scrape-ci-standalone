@@ -1,9 +1,9 @@
 // imports
-import { connect, createIndex, getResult, createApiKey, revokeApiKey, reactivateApiKey, listApiKeys, listRecentScrapes, listMonitorUrls, addMonitorUrls, getMonitorUrl, removeMonitorUrl, updateMonitorUrl, acceptMonitorFields, snoozeMonitorUrls, syncOverviewRows, getLatestResults, monitorUrl, listExcludedScrapers, excludeScraper, includeScraper } from "./db.js"
+import { connect, createIndex, getResult, listResultHistory, createApiKey, revokeApiKey, reactivateApiKey, listApiKeys, listRecentScrapes, listMonitorUrls, addMonitorUrls, getMonitorUrl, removeMonitorUrl, updateMonitorUrl, acceptMonitorFields, snoozeMonitorUrls, syncOverviewRows, getLatestResults, monitorUrl, listExcludedScrapers, excludeScraper, includeScraper } from "./db.js"
 import { classify, nextBaseline, parseOverview, fetchOverview, isValidPackageId, pickDue, coverage, fetchOverviewIds, siblingFields, applySnooze, MIN_FIELDS } from "./monitor.js"
 import { searchScrapers, fetchScraperIndex, matchScrapers } from "./scraper-index.js"
 import { StashApp, updateScrapersWithDiff } from "./stash-app.js"
-import { helpText } from "./utils.js"
+import { helpText, sameResult } from "./utils.js"
 import { checkKeyValidity, getKeyUsage } from "./apikey.js"
 import 'dotenv/config'
 
@@ -400,6 +400,18 @@ router.get("/api/result/{*lookup}", async (ctx) => {
     return
   }
   ctx.body = result
+})
+
+// every stored scrape of a URL, oldest first; same marks a result identical to the one before it
+router.get("/api/history", async (ctx) => {
+  const url = ctx.query.url
+  if (typeof url !== "string" || !url) {
+    ctx.status = 400
+    ctx.body = 'A url query parameter is required'
+    return
+  }
+  const docs = await listResultHistory(url)
+  ctx.body = docs.map((doc, i) => ({ jobId: doc.jobId, date: doc.runnerInfo?.date ?? null, error: doc.error ?? null, same: i > 0 && sameResult(docs[i - 1], doc) }))
 })
 
 router.get("/api/scrape/:type/{*url}", koaValidate, async (ctx) => {

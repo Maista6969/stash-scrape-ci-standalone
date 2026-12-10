@@ -10,6 +10,8 @@
 <body data-page="scene">
   <script src="/assets/topbar.js"></script>
   <!-- mirrors a StashDB scene page: info card, tab strip, description pane with tags and a link row -->
+  <a id="history-prev" class="history-nav hidden" title="Previous result of this URL (←)">‹</a>
+  <a id="history-next" class="history-nav hidden" title="Next result of this URL (→)">›</a>
   <main class="MainContent container-fluid">
     <div class="NarrowPage">
       <div class="scrape-meta">
@@ -18,6 +20,7 @@
         <span>Stash <span id="runner-version"></span><span id="runner-hash" class="text-secondary"></span></span>
         <span>Scraped <span id="runner-date"></span></span>
         <span class="d-none">Type <span id="scrape-type">scene</span></span>
+        <span id="history-meta" class="hidden">History <span id="history-pos"></span></span>
       </div>
 
       <div id="error-box" class="alert alert-danger hidden">

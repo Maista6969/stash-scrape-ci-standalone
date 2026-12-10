@@ -61,6 +61,34 @@ function replaceData(data) {
       groupContainer.appendChild(newSpan)
     }
   }
+  loadHistory(data).catch(err => console.error("Loading scrape history failed:", err))
+}
+
+// the arrows step through this URL's distinct results, oldest first; consecutive scrapes with
+// the same result collapse into one step, linked at the scrape where that result first appeared
+async function loadHistory(data) {
+  const history = await fetch(`/api/history?url=${encodeURIComponent(data.runnerInfo.url)}`).then(r => r.json())
+  const runs = []
+  for (const entry of history) entry.same && runs.length ? runs.at(-1).push(entry) : runs.push([entry])
+  const i = runs.findIndex(run => run.some(e => e.jobId === data.jobId))
+  if (i < 0 || history.length < 2) return
+  const arrow = (id, run) => {
+    if (!run) return
+    const a = document.getElementById(id)
+    a.href = `/scene?id=${run[0].jobId}`
+    a.classList.remove("hidden")
+  }
+  arrow("history-prev", runs[i - 1])
+  arrow("history-next", runs[i + 1])
+  const run = runs[i]
+  const day = (e) => formatDate(e.date).slice(0, 10)
+  const span = run.length > 1 ? `, same result in ${run.length} scrapes ${day(run[0])} – ${day(run.at(-1))}` : ""
+  document.getElementById("history-pos").textContent = `result ${i + 1} of ${runs.length}${span}`
+  document.getElementById("history-meta").classList.remove("hidden")
+  document.addEventListener("keydown", (e) => {
+    const a = document.getElementById({ ArrowLeft: "history-prev", ArrowRight: "history-next" }[e.key])
+    if (a && !a.classList.contains("hidden")) a.click()
+  })
 }
 // tab strip under the card; Bootstrap's CSS shows .tab-pane.active, its JS isn't loaded
 for (const tab of document.querySelectorAll("#scene-tabs .nav-link")) {

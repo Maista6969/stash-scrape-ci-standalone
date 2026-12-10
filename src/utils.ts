@@ -67,3 +67,13 @@ export const serialized = <T>(fn: () => Promise<T>): Promise<T> => {
   queue = run.catch(() => {})
   return run
 }
+
+// key order and null/absent fields don't make two scrapes different
+const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon)
+  : v && typeof v === "object"
+    ? Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, canon(x)]))
+    : v
+// the image is re-uploaded under each job's id, so its URL differs even when the picture didn't
+const comparable = (doc: { error?: string | null, result?: Record<string, unknown> }) =>
+  JSON.stringify(canon({ ...doc.result, image: !!doc.result?.image, error: doc.error }))
+export const sameResult = (a: Parameters<typeof comparable>[0], b: Parameters<typeof comparable>[0]): boolean => comparable(a) === comparable(b)
