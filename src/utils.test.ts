@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { serialized, sameResult } from "./utils.js"
+import { serialized, sameResult, describeImage } from "./utils.js"
 
 test("serialized runs calls one at a time, even after a failure", async () => {
   const order: string[] = []
@@ -25,3 +25,20 @@ test("sameResult ignores key order, null fields and the per-job image URL", () =
   assert.equal(sameResult(a, { result: { ...b.result, image: null } }), false)
 })
 
+test("sameResult compares images by hash when both jobs have one", () => {
+  const info = (hash: string) => ({ hash, width: 1, height: 1, bytes: 1 })
+  const result = { title: "T", image: "https://cdn/x" }
+  assert.equal(sameResult({ result, imageInfo: info("a") }, { result, imageInfo: info("a") }), true)
+  assert.equal(sameResult({ result, imageInfo: info("a") }, { result, imageInfo: info("b") }), false)
+  assert.equal(sameResult({ result, imageInfo: info("a") }, { result }), true)
+})
+
+test("describeImage reads dimensions from a data URL and hashes the bytes", () => {
+  // 1x1 transparent PNG
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+  const info = describeImage(png)!
+  assert.deepEqual([info.width, info.height, info.bytes, info.hash.length], [1, 1, 70, 16])
+  assert.equal(describeImage(Buffer.from(png.split(",")[1], "base64"))!.hash, info.hash)
+  assert.equal(describeImage("data:text/plain;base64,aGk=")!.width, null)
+  assert.equal(describeImage(null), null)
+})

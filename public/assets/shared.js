@@ -44,6 +44,9 @@ function replaceShared(data) {
     const imageContainer = document.getElementById("result-image");
     imageContainer.dataset.src = data.result.image;
     imageContainer.classList.remove("hidden");
+    // dimensions recorded at scrape time; most result changes are a resized image
+    const info = data.imageInfo;
+    if (info?.width) document.getElementById("result-image-placeholder").textContent += ` (${info.width}×${info.height}, ${Math.round(info.bytes / 1024)} kB)`;
     const imageParent = document.getElementById("result-image-container");
     imageParent.onclick = () => {
       imageContainer.src = imageContainer.dataset.src;

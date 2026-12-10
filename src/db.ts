@@ -1,11 +1,12 @@
 import { MongoClient } from "mongodb";
 import { genID } from "./utils.js"
+import { imageInfo } from "../types/jobResult.js"
 
 const uri = process.env.MONGODB_URI || "mongodb://mongodb:27017/stash-ci";
 const client = new MongoClient(uri);
 
 const db = client.db();
-const sceneCollection = db.collection("scene");
+export const sceneCollection = db.collection("scene");
 const apiKeyCollection = db.collection("apiKeys");
 const monitorUrlCollection = db.collection("monitorUrls");
 
@@ -57,7 +58,7 @@ export async function completePendingResult(jobId: string, cachedResult: any, ur
 // every finished scrape of a URL, oldest first, without the bulky log and version blobs
 export const listResultHistory = (url: string) =>
   sceneCollection.find({ url, pending: null })
-    .project<{ jobId: string, runnerInfo?: { date?: string }, error?: string | null, result?: Record<string, unknown> }>({ jobId: 1, "runnerInfo.date": 1, error: 1, result: 1 })
+    .project<{ jobId: string, runnerInfo?: { date?: string }, error?: string | null, result?: Record<string, unknown>, imageInfo?: imageInfo | null }>({ jobId: 1, "runnerInfo.date": 1, error: 1, result: 1, imageInfo: 1 })
     .sort({ _id: 1 })
     .toArray()
 

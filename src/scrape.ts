@@ -2,7 +2,7 @@ import { getCachedResult, addResult, addPendingResult, completePendingResult, li
 import { bareHost, nextBaseline, presentFields, MIN_FIELDS } from "./monitor.js"
 import { StashApp } from "./stash-app.js"
 import { clearBrowserCookies } from "./cdp.js"
-import { genJobID, serialized } from "./utils.js"
+import { genJobID, serialized, describeImage } from "./utils.js"
 import { uploadImage } from "./b2.js"
 import { consumeKeyCredit, keyStatus } from "./apikey.js"
 import { searchScrapers } from "./scraper-index.js"
@@ -32,6 +32,7 @@ const runScrapeJob = async (stash: StashApp, searchResult: { id: string, name: s
   })
   // get package versions
   const scraperVersion = await stash.getPkgVersion(searchResult.id)
+  const imageInfo = describeImage(result.result?.image)
   // replace image with CDN url
   if (result.result) {
     // a failed upload keeps the image inline rather than losing the whole scrape
@@ -42,6 +43,7 @@ const runScrapeJob = async (stash: StashApp, searchResult: { id: string, name: s
   return {
     jobId,
     ...result,
+    imageInfo,
     runnerInfo: {
       scraperId: searchResult.id,
       scraperName: searchResult.name,

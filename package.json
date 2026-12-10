@@ -8,6 +8,7 @@
 		"axios": "^1.15.2",
 		"backblaze-b2": "^1.7.1",
 		"dotenv": "^17.4.2",
+		"image-size": "^2.3.0",
 		"koa": "^3.2.0",
 		"koa-static": "^5.0.0",
 		"mongodb": "^7.2.0"

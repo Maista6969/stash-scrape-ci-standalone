@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto"
+import { imageSize } from "image-size"
+import { imageInfo } from "../types/jobResult.js"
 // help text
 export const helpText = `
 scrape-ci-standalone
@@ -73,7 +76,20 @@ const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon)
   : v && typeof v === "object"
     ? Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, canon(x)]))
     : v
-// the image is re-uploaded under each job's id, so its URL differs even when the picture didn't
-const comparable = (doc: { error?: string | null, result?: Record<string, unknown> }) =>
-  JSON.stringify(canon({ ...doc.result, image: !!doc.result?.image, error: doc.error }))
-export const sameResult = (a: Parameters<typeof comparable>[0], b: Parameters<typeof comparable>[0]): boolean => comparable(a) === comparable(b)
+// images compare by content hash when both jobs recorded one, otherwise only by presence,
+// since the CDN URL differs for every job even when the picture didn't
+type comparableDoc = { error?: string | null, result?: Record<string, unknown>, imageInfo?: imageInfo | null }
+const comparable = (doc: comparableDoc, byHash: boolean) =>
+  JSON.stringify(canon({ ...doc.result, image: byHash ? doc.imageInfo!.hash : !!doc.result?.image, error: doc.error }))
+export const sameResult = (a: comparableDoc, b: comparableDoc): boolean => {
+  const byHash = !!(a.imageInfo && b.imageInfo)
+  return comparable(a, byHash) === comparable(b, byHash)
+}
+
+export const describeImage = (image: string | Buffer | null | undefined): imageInfo | null => {
+  const buffer = Buffer.isBuffer(image) ? image : image ? Buffer.from(image.split(";base64,")[1] ?? "", "base64") : null
+  if (!buffer?.length) return null
+  let size: { width?: number, height?: number } = {}
+  try { size = imageSize(buffer) } catch { /* unknown format: keep the hash, skip dimensions */ }
+  return { hash: createHash("sha256").update(buffer).digest("hex").slice(0, 16), width: size.width ?? null, height: size.height ?? null, bytes: buffer.length }
+}

@@ -13,7 +13,16 @@ export interface jobResult {
   runnerInfo: runnerInfo;
   stashInfo?: stashInfo; // absent when the job failed before reaching Stash
   jobId: string; // nanoid generated id with limited alphabet
+  imageInfo?: imageInfo | null; // absent on jobs stored before it was recorded
   logs: logEntry[];
+}
+
+// the image is re-uploaded under each job's id, so its URL changes every scrape; history compares this instead
+export interface imageInfo {
+  hash: string;
+  width: number | null; // null when image-size doesn't know the format
+  height: number | null;
+  bytes: number;
 }
 
 export interface runnerInfo {
