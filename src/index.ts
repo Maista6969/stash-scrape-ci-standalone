@@ -1,9 +1,9 @@
 // imports
-import { connect, createIndex, getResult, listResultHistory, createApiKey, revokeApiKey, reactivateApiKey, listApiKeys, listRecentScrapes, listMonitorUrls, addMonitorUrls, getMonitorUrl, removeMonitorUrl, updateMonitorUrl, acceptMonitorFields, snoozeMonitorUrls, syncOverviewRows, getLatestResults, monitorUrl, listExcludedScrapers, excludeScraper, includeScraper } from "./db.js"
+import { connect, createIndex, getResult, addResult, listResultHistory, createApiKey, revokeApiKey, reactivateApiKey, listApiKeys, listRecentScrapes, listMonitorUrls, addMonitorUrls, getMonitorUrl, removeMonitorUrl, updateMonitorUrl, acceptMonitorFields, snoozeMonitorUrls, syncOverviewRows, getLatestResults, monitorUrl, listExcludedScrapers, excludeScraper, includeScraper } from "./db.js"
 import { classify, nextBaseline, parseOverview, fetchOverview, isValidPackageId, pickDue, coverage, fetchOverviewIds, siblingFields, applySnooze, MIN_FIELDS, staleUrls, outdatedPackages } from "./monitor.js"
 import { searchScrapers, fetchScraperIndex, matchScrapers } from "./scraper-index.js"
 import { StashApp, updateScrapersWithDiff } from "./stash-app.js"
-import { helpText, sameResult } from "./utils.js"
+import { helpText, sameResult, genJobID } from "./utils.js"
 import { checkKeyValidity, getKeyUsage } from "./apikey.js"
 import 'dotenv/config'
 
@@ -329,7 +329,15 @@ router.post("/api/admin/monitor/scrape", koaValidateAdmin, async (ctx) => {
 
 const runMonitorScrape = async (monitored: monitorUrl): Promise<{ jobId: string | null, error: string | null }> => {
   // no apiKey: monitor scrapes don't consume rate-limit credits
-  const { body: result } = await getScrapeResult("scene", monitored.url, true)
+  const { body } = await getScrapeResult("scene", monitored.url, true)
+  let result = body
+  // a URL no scraper matches is rejected before a job exists, so nothing would be stored: its last-scraped
+  // time would never move and the schedule would pick it on every slot, starving its scraper's other URLs
+  if ((body as any)?.error && !(body as any)?.jobId) {
+    result = { jobId: genJobID(), error: (body as any).error, logs: [],
+      runnerInfo: { url: monitored.url, scrapeType: "scene", scraperId: monitored.scraperId, date: new Date().toISOString() } }
+    await addResult(result, monitored.url)
+  }
   const scraped = (result as any)?.result
   if (scraped) {
     // studio/network are filled from the scrape only while empty, so overview.md values win
