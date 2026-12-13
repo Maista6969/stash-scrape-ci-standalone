@@ -8,8 +8,8 @@ RUN apk add --no-cache python3 py3-pip
 COPY python-requirements-baseline.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --break-system-packages -r /tmp/requirements.txt && rm /tmp/requirements.txt
 
-# same layout as stash-s6 so an existing /config volume carries over unchanged; USER because the
-# container runs as a uid with no passwd entry and Stash's cgo-less user.Current() panics without it
+# config, database and scrapers all live on the /config volume; USER because the container runs as
+# a uid with no passwd entry and Stash's cgo-less user.Current() panics without it
 ENV STASH_CONFIG_FILE=/config/config.yml \
     HOME=/config \
     USER=stash
