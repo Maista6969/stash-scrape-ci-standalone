@@ -1,6 +1,6 @@
 // imports
 import { connect, createIndex, getResult, listResultHistory, createApiKey, revokeApiKey, reactivateApiKey, listApiKeys, listRecentScrapes, listMonitorUrls, addMonitorUrls, getMonitorUrl, removeMonitorUrl, updateMonitorUrl, acceptMonitorFields, snoozeMonitorUrls, syncOverviewRows, getLatestResults, monitorUrl, listExcludedScrapers, excludeScraper, includeScraper } from "./db.js"
-import { classify, nextBaseline, parseOverview, fetchOverview, isValidPackageId, pickDue, coverage, fetchOverviewIds, siblingFields, applySnooze, MIN_FIELDS } from "./monitor.js"
+import { classify, nextBaseline, parseOverview, fetchOverview, isValidPackageId, pickDue, coverage, fetchOverviewIds, siblingFields, applySnooze, MIN_FIELDS, staleUrls, outdatedPackages } from "./monitor.js"
 import { searchScrapers, fetchScraperIndex, matchScrapers } from "./scraper-index.js"
 import { StashApp, updateScrapersWithDiff } from "./stash-app.js"
 import { helpText, sameResult } from "./utils.js"
@@ -147,14 +147,17 @@ router.delete("/api/admin/scraper", koaValidateAdmin, async (ctx) => {
   ctx.body = { removed: body.id, version }
 })
 
+// a URL's status before snoozing, judged against its own baseline and its siblings'
+const verdictFor = (u: monitorUrl, urls: monitorUrl[], doc: Parameters<typeof classify>[0]) =>
+  classify(doc, u.baseline, siblingFields(urls.filter(s => s.scraperId === u.scraperId && s.url !== u.url).map(s => s.baseline)), u.accepted)
+
 // monitor: URLs watched per scraper, each with its latest scrape and regression status
 router.get("/api/admin/monitor", koaValidateAdmin, async (ctx) => {
   const urls = await listMonitorUrls()
   const latest = new Map((await getLatestResults(urls.map(u => u.url))).map(doc => [doc._id, doc]))
   ctx.body = urls.map(u => {
     const doc = latest.get(u.url)
-    const siblings = urls.filter(s => s.scraperId === u.scraperId && s.url !== u.url).map(s => s.baseline)
-    const verdict = applySnooze(classify(doc, u.baseline, siblingFields(siblings), u.accepted), u.snoozedUntil)
+    const verdict = applySnooze(verdictFor(u, urls, doc), u.snoozedUntil)
     return {
       ...u,
       ...verdict,
@@ -345,14 +348,41 @@ const scheduledBusy = new Set<string>()
 const MAX_SCHEDULED_SCRAPES = 5
 // per scraper file; sites only block bursts of several scrapes within seconds
 const SCRAPER_GAP = 5 * 60_000
+// outdated versions the last tick-triggered update was for: a failed update isn't retried every
+// minute, only once the index moves on (or by the 24h update on the scrape path)
+let lastUpdateAttempt = ""
+// a tick waiting on an update or behind a running scrape must not overlap the next one
+let ticking = false
 const scheduleTick = async () => {
+  if (ticking) return
+  ticking = true
+  try {
+    await runScheduleTick()
+  } finally {
+    ticking = false
+  }
+}
+const runScheduleTick = async () => {
+  const stash = new StashApp()
+  // Stash only HEADs the index to answer source_package, so checking every tick costs nothing extra
+  let installed = await stash.getInstalledScrapers()
+  const outdated = outdatedPackages(installed).join(", ")
+  if (outdated && outdated !== lastUpdateAttempt) {
+    lastUpdateAttempt = outdated
+    console.log(`Updating scrapers behind the index: ${outdated}`)
+    await stash.checkUpdatePackages(true)
+    installed = await stash.getInstalledScrapers()
+  }
   const urls = await listMonitorUrls()
   // any stored scrape counts, including public users', so the schedule never piles on top of them
-  const lastScraped = new Map((await getLatestResults(urls.map(u => u.url))).map(doc => [doc._id, Date.parse(doc.date) || 0]))
-  // a scraper's version date: URLs last scraped before it are re-checked ahead of the weekly cycle
-  const updatedAt = new Map((await new StashApp().getInstalledScrapers()).map(pkg => [pkg.package_id, Date.parse(pkg.date) || 0]))
+  const latest = new Map((await getLatestResults(urls.map(u => u.url))).map(doc => [doc._id, doc]))
+  const lastScraped = new Map([...latest].map(([url, doc]) => [url, Date.parse(doc.date) || 0]))
+  const stale = staleUrls(urls, latest, new Map(installed.map(pkg => [pkg.package_id, pkg])))
+  const failing = new Set(urls
+    .filter(u => ["error", "regressed", "suspect"].includes(verdictFor(u, urls, latest.get(u.url)).status))
+    .map(u => u.url))
   const DAY = 24 * 3600_000
-  for (const url of pickDue(urls, lastScraped, scheduledBusy, Date.now(), 7 * DAY, SCRAPER_GAP, MAX_SCHEDULED_SCRAPES - scheduledBusy.size, updatedAt)) {
+  for (const url of pickDue(urls, lastScraped, scheduledBusy, Date.now(), 7 * DAY, SCRAPER_GAP, MAX_SCHEDULED_SCRAPES - scheduledBusy.size, stale, failing)) {
     const monitored = urls.find(u => u.url === url)!
     scheduledBusy.add(monitored.scraperId)
     runMonitorScrape(monitored)

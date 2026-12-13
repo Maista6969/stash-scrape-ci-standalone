@@ -23,15 +23,16 @@ const checkCredit = async (apiKey?: string): Promise<{ status: number, body: str
 const runScrapeJob = async (stash: StashApp, searchResult: { id: string, name: string }, url: string, jobId: string): Promise<jobResult> => {
   // check update packages
   await stash.checkUpdatePackages()
-  const { result, logs } = await serialized(async () => {
+  const { result, logs, scraperVersion } = await serialized(async () => {
+    // read inside the queue, before the scrape: the scheduler requeues URLs by this version, so it
+    // must be the one that actually ran, not one an update installed while the result was stored
+    const scraperVersion = await stash.getPkgVersion(searchResult.id)
     // Chrome being down only breaks useCDP scrapers, so the scrape still runs
     await clearBrowserCookies().catch(err => console.error(`Clearing Chrome cookies failed:`, err.message))
     const start = new Date()
     const result = await stash.startScrape(url)
-    return { result, logs: await stash.getLogs(start, new Date()) }
+    return { result, logs: await stash.getLogs(start, new Date()), scraperVersion }
   })
-  // get package versions
-  const scraperVersion = await stash.getPkgVersion(searchResult.id)
   const imageInfo = describeImage(result.result?.image)
   // replace image with CDN url
   if (result.result) {

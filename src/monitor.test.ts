@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { applySnooze, classify, nextBaseline, parseOverview, presentFields, isValidPackageId, pickDue, coverage, siblingFields } from "./monitor.js"
+import { applySnooze, classify, nextBaseline, parseOverview, presentFields, isValidPackageId, pickDue, coverage, siblingFields, staleUrls, outdatedPackages } from "./monitor.js"
 
 test("presentFields ignores empty values", () => {
   assert.deepEqual(presentFields({ title: "a", details: "", tags: [], studio: { name: "s" }, code: null }), ["studio", "title"])
@@ -73,19 +73,66 @@ test("pickDue serializes and spaces each scraper file", () => {
   assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 0), [])
 })
 
-test("a scraper updated since its last scrape is checked right away", () => {
+test("a URL scraped with an outdated scraper is checked right away", () => {
   const H = 3600_000, D = 24 * H, now = 30 * D
   const urls = [{ url: "a1", scraperId: "A" }, { url: "b1", scraperId: "B" }, { url: "b2", scraperId: "B" }]
   const last = new Map([["a1", now - 8 * D], ["b1", now - 3 * D], ["b2", now - 2 * D]])
-  const updated = new Map([["B", now - D]])
-  // B's URLs were last scraped before its update, so one goes ahead of the merely overdue a1
-  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, updated), ["b1", "a1"])
+  const stale = new Set(["b1", "b2"])
+  // B's URLs ran an older scraper version, so one goes ahead of the merely overdue a1
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, stale), ["b1", "a1"])
   // the per-file gap still applies to an updated scraper
   last.set("b2", now - 30 * 60_000)
-  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, updated), ["a1"])
-  // once every URL has been scraped after the update, B is back on the weekly cycle
+  stale.delete("b2")
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, stale), ["a1"])
+  // once every URL has run the current version, B is back on the weekly cycle
   last.set("b1", now - H)
-  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, updated), ["a1"])
+  stale.delete("b1")
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, stale), ["a1"])
+})
+
+test("failing URLs of an updated scraper are checked before its healthy ones", () => {
+  const H = 3600_000, D = 24 * H, now = 30 * D
+  const urls = [
+    { url: "b1", scraperId: "B" }, { url: "b2", scraperId: "B" }, { url: "b3", scraperId: "B" },
+    { url: "c1", scraperId: "C" }, { url: "c2", scraperId: "C" },
+  ]
+  const last = new Map([["b1", now - 5 * D], ["b2", now - 4 * D], ["b3", now - 3 * D], ["c1", now - 2 * D], ["c2", now - 2 * D]])
+  const stale = new Set(["b1", "b2", "b3", "c1", "c2"])
+  // b3 was added last and scraped most recently, but it's the one the fix is for
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, stale, new Set(["b3"])), ["b3", "c1"])
+  // a failing URL with no newer scraper version gets no head start
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 5, new Set(["c1", "c2"]), new Set(["b3"])), ["c1"])
+  // across scrapers, a failing stale URL outranks a healthy stale one
+  assert.deepEqual(pickDue(urls, last, new Set(), now, 7 * D, H, 1, stale, new Set(["c2"])), ["c2"])
+})
+
+test("staleUrls compares the version each URL was last scraped with", () => {
+  const urls = [
+    { url: "same", scraperId: "A" }, { url: "old", scraperId: "A" }, { url: "window", scraperId: "A" },
+    { url: "noVersionBefore", scraperId: "A" }, { url: "noVersionAfter", scraperId: "A" },
+    { url: "pending", scraperId: "A" }, { url: "never", scraperId: "A" }, { url: "orphan", scraperId: "Gone" },
+  ]
+  const installed = new Map([["A", { version: "new", date: "2026-12-13T19:16:05Z" }]])
+  const latest = new Map<string, { scraperVersion?: string | null, date?: string | null, pending?: boolean | null }>([
+    ["same", { scraperVersion: "new", date: "2026-12-13T19:30:00Z" }],
+    ["old", { scraperVersion: "old", date: "2026-12-01T00:00:00Z" }],
+    // scraped after the commit but before the install, so it still ran the old version
+    ["window", { scraperVersion: "old", date: "2026-12-13T19:20:00Z" }],
+    // scrapes that threw carry no version, so they fall back to the commit date
+    ["noVersionBefore", { date: "2026-12-13T19:00:00Z" }],
+    ["noVersionAfter", { date: "2026-12-13T19:30:00Z" }],
+    ["pending", { pending: true, date: "2026-12-01T00:00:00Z" }],
+    ["orphan", { scraperVersion: "x", date: "2026-12-01T00:00:00Z" }],
+  ])
+  assert.deepEqual([...staleUrls(urls, latest, installed)], ["old", "window", "noVersionBefore"])
+})
+
+test("outdatedPackages lists packages behind their source index", () => {
+  assert.deepEqual(outdatedPackages([
+    { package_id: "A", version: "1", date: "d", source_package: { version: "2", date: "d2" } },
+    { package_id: "B", version: "1", date: "d", source_package: { version: "1", date: "d" } },
+    { package_id: "Gone", version: "1", date: "d", source_package: null },
+  ]), ["A@2"])
 })
 
 test("coverage counts URLs and reached domains per package", () => {

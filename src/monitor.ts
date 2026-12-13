@@ -1,4 +1,5 @@
 import axios from "axios"
+import { installedPackage } from "../types/stashapp.js"
 
 export type monitorStatus = "never" | "running" | "error" | "regressed" | "suspect" | "ok" | "snoozed"
 
@@ -88,7 +89,8 @@ export const fetchOverview = async (scraperId: string): Promise<string | null> =
 // a scraper file is one backend: at most one of its URLs per pick, none while it's busy or
 // scraped within gapMs, and of its URLs the one scraped longest ago once intervalMs old.
 // slots caps the pick so the scraping host isn't flooded; the most overdue go first.
-// a URL last scraped before its scraper's update (updatedAt) counts as never scraped
+// a stale URL (last scraped with an older scraper version) counts as never scraped, and a stale
+// URL that is failing counts as even older, so the row a fix was pushed for is checked first
 export const pickDue = (
   urls: { url: string, scraperId: string }[],
   lastScraped: Map<string, number>,
@@ -97,12 +99,13 @@ export const pickDue = (
   intervalMs: number,
   gapMs: number,
   slots: number,
-  updatedAt: Map<string, number> = new Map(),
+  stale: Set<string> = new Set(),
+  failing: Set<string> = new Set(),
 ): string[] => {
   const byScraper = new Map<string, { url: string, last: number, due: number }[]>()
   for (const { url, scraperId } of urls) {
     const last = lastScraped.get(url) ?? 0
-    const due = (updatedAt.get(scraperId) ?? 0) > last ? 0 : last
+    const due = !stale.has(url) ? last : failing.has(url) ? -1 : 0
     byScraper.set(scraperId, [...byScraper.get(scraperId) ?? [], { url, last, due }])
   }
   const picks: { url: string, due: number }[] = []
@@ -114,6 +117,28 @@ export const pickDue = (
   }
   return picks.sort((a, b) => a.due - b.due).slice(0, Math.max(0, slots)).map(e => e.url)
 }
+
+// URLs whose latest scrape ran a different version than the installed one. The installed date is the
+// scraper's commit date, not its install time, so comparing dates would miss scrapes that ran the old
+// version between a push and its install; scrapes that threw carry no version and fall back to it
+export const staleUrls = (
+  urls: { url: string, scraperId: string }[],
+  latest: Map<string, { scraperVersion?: string | null, date?: string | null, pending?: boolean | null }>,
+  installed: Map<string, { version: string, date: string }>,
+): Set<string> => new Set(urls.filter(({ url, scraperId }) => {
+  const doc = latest.get(url)
+  const pkg = installed.get(scraperId)
+  if (!doc || doc.pending || !pkg) return false
+  if (doc.scraperVersion) return doc.scraperVersion !== pkg.version
+  return Date.parse(doc.date ?? "") < Date.parse(pkg.date)
+}).map(({ url }) => url))
+
+// installed packages the source index has a newer version of, as id@version so a failed update
+// of the same versions can be told apart from a new push
+export const outdatedPackages = (installed: installedPackage[]): string[] =>
+  installed
+    .filter(pkg => pkg.source_package && pkg.source_package.version !== pkg.version)
+    .map(pkg => `${pkg.package_id}@${pkg.source_package!.version}`)
 
 export const bareHost = (host: string) => host.toLowerCase().replace(/^www\./, "")
 

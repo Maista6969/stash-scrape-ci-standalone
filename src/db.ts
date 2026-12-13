@@ -217,6 +217,7 @@ export const getLatestResults = async (urls: string[]) => {
       pending: { $first: "$pending" },
       result: { $first: "$result" },
       scraperId: { $first: "$runnerInfo.scraperId" },
+      scraperVersion: { $first: "$runnerInfo.scraperVersion" },
       date: { $first: "$runnerInfo.date" },
     } },
   ], { allowDiskUse: true }).toArray()

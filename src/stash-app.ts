@@ -1,4 +1,5 @@
 import { getLastScraperUpdate, setLastScraperUpdate } from "./db.js"
+import { serialized } from "./utils.js"
 import { scraperSearch } from "./scraper-index.js"
 import { scraperPackage } from "../types/scraperIndex.js"
 import { installedPackage, logEntry } from "../types/stashapp.js"
@@ -45,7 +46,8 @@ export class StashApp {
       return pkg?.version
     })
 
-  checkUpdatePackages = async (force = false) => {
+  // in the scrape queue so an update never swaps scraper files under a running scrape
+  checkUpdatePackages = (force = false) => serialized(async () => {
     const lastUpdate = await getLastScraperUpdate()
     // check if within update period
     if (force || !lastUpdate) {
@@ -65,7 +67,7 @@ export class StashApp {
     } else {
       console.log("Scrapers already up to date")
     }
-  }
+  })
 
   getJobStatus = async (jobId: Number): Promise<"FINISHED" | "FAILED" | "RUNNING" | "PENDING"> =>
     this.callGQL(`query ($id: ID!) {
