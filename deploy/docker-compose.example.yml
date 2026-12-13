@@ -25,34 +25,14 @@ networks:
         - subnet: 172.30.0.0/24
 
 services:
-  # one-shot: stash-s6 can't self-heal ownership on these dirs when forced fully
-  # rootless (user: 1000:1000, no PUID/PGID), so create+chown them here instead
-  # of requiring a manual mkdir/chown before first boot
-  init-stash-pip:
-    image: busybox
-    user: "0:0"
-    restart: "no"
-    command: sh -c "mkdir -p /pip-install/install /pip-install/cache && chown -R 1000:1000 /pip-install"
-    volumes:
-      - /home/stash/app/stash/pip:/pip-install:rw
-  # seeds /config/requirements.txt with every Python package CommunityScrapers' scrapers are known to need
-  init-python-deps:
-    image: busybox
-    user: "0:0"
-    restart: "no"
-    command: sh -c "cp /baseline/requirements.txt /config/requirements.txt && chown 1000:1000 /config/requirements.txt"
-    volumes:
-      - /home/stash/app/stash/config:/config:rw
-      - ./repo/deploy/python-requirements-baseline.txt:/baseline/requirements.txt:ro
   stash:
     <<: *user-defaults
     container_name: stash
-    image: ghcr.io/feederbox826/stash-s6:develop
-    depends_on:
-      init-stash-pip:
-        condition: service_completed_successfully
-      init-python-deps:
-        condition: service_completed_successfully
+    # official Stash image plus Python; the Stash version is STASH_TAG in deploy/stash.Dockerfile
+    build:
+      context: ./repo/deploy
+      dockerfile: stash.Dockerfile
+    image: scrape-ci-stash
     # shares gluetun's network namespace instead of using its HTTP proxy: Stash's surf loader only
     # sends its browser TLS hello on direct connections, behind a proxy it falls back to Go's TLS
     network_mode: "service:gluetun"
@@ -61,9 +41,11 @@ services:
     environment:
       - FLARESOLVERR_URL=http://127.0.0.1:8191/v1 # byparr shares the same namespace
     volumes:
-      - /home/stash/app/stash/pip:/pip-install:rw
       - /home/stash/app/stash/config:/config:rw
+      # py_common's ensure_requirements pip-installs at scrape time and pip unpacks wheels in /tmp
       - <<: *tmpfs
+        tmpfs:
+          size: 104857600 # 100M
   mongodb:
     <<: *user-defaults
     container_name: mongodb
