@@ -6,8 +6,8 @@ export const helpText = `
 scrape-ci-standalone
   / - here
   /api/result/:id - retrieve job result ({ pending: true } while still running);
-    imageInfo { hash, width, height, bytes } describes the scraped image, since
-    the stored image URL differs for every job
+    imageInfo { hash, width, height, bytes, uploadedAt } describes the scraped image, since
+    the stored image URL can differ between jobs
   /api/history?url= - every finished scrape of a URL, oldest first, as
     [{ jobId, date, error, same }]; same marks a result identical to the one
     before it (images compared by hash), so runs of same: true are one step

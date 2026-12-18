@@ -20,6 +20,7 @@ export async function createIndex() {
   // create indexes for each collection=
   await sceneCollection.createIndex({ url: 1 });
   await sceneCollection.createIndex({ jobId: 1 }, { unique: true });
+  await sceneCollection.createIndex({ "imageInfo.hash": 1, "imageInfo.uploadedAt": -1 });
   // apikey
   await apiKeyCollection.createIndex({ apikey: 1 }, { unique: true });
   await apiKeyCollection.createIndex({ discordUserId: 1 }, { unique: true, sparse: true });
@@ -53,6 +54,17 @@ export async function addPendingResult(jobId: string, url: string, runnerInfo: o
 
 export async function completePendingResult(jobId: string, cachedResult: any, url: string) {
   await sceneCollection.replaceOne({ jobId }, { url, ...cachedResult });
+}
+
+// the newest stored upload of this image made since the given time; inline images have no uploadedAt and never match
+export const findUploadedImage = async (hash: string, since: Date): Promise<{ url: string, uploadedAt: string } | null> => {
+  const doc = await sceneCollection
+    .find({ "imageInfo.hash": hash, "imageInfo.uploadedAt": { $gte: since.toISOString() } })
+    .project<{ result: { image: string }, imageInfo: { uploadedAt: string } }>({ "result.image": 1, "imageInfo.uploadedAt": 1 })
+    .sort({ "imageInfo.uploadedAt": -1 })
+    .limit(1)
+    .next()
+  return doc ? { url: doc.result.image, uploadedAt: doc.imageInfo.uploadedAt } : null
 }
 
 // every finished scrape of a URL, oldest first, without the bulky log and version blobs

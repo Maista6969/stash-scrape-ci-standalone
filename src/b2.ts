@@ -1,7 +1,8 @@
 import B2 from "backblaze-b2";
 // @ts-ignore
 import { saveAuthContext } from 'backblaze-b2/lib/utils.js'
-import { configCollection } from "./db.js";
+import { configCollection, findUploadedImage } from "./db.js";
+import { imageInfo } from "../types/jobResult.js";
 
 const b2 = new B2({
   applicationKeyId: process.env.B2_KEY_ID!,
@@ -33,9 +34,19 @@ const authorize = async () => {
   return authPromise
 }
 
-export async function uploadImage(base64: string, jobID: string) {
+// rescrapes mostly return the same image and every copy counts against the bucket's storage cap, but
+// the bucket's lifecycle hides files 30 days after upload: reusing only younger uploads leaves a job's
+// image at least a week to live
+const REUSE_WINDOW_MS = 24 * 24 * 60 * 60 * 1000
+
+export async function uploadImage(base64: string, jobID: string, info: imageInfo | null): Promise<{ url: string, uploadedAt: string } | null> {
   // without B2 configured (local dev) the image stays inline as base64
   if (!base64 || !process.env.B2_KEY_ID) return null
+  if (info) {
+    const existing = await findUploadedImage(info.hash, new Date(Date.now() - REUSE_WINDOW_MS))
+      .catch(err => console.error(`Looking up image ${info.hash} failed:`, err.message))
+    if (existing) return existing
+  }
   // cache b2 token in mongo
   await authorize()
   const [meta, data] = base64.split(";base64,")
@@ -54,7 +65,7 @@ export async function uploadImage(base64: string, jobID: string) {
         fileName: jobID,
         data: buffer
       })
-      return `${process.env.CDN_URL}/${jobID}`
+      return { url: `${process.env.CDN_URL}/${jobID}`, uploadedAt: new Date().toISOString() }
     } catch (err: any) {
       if (attempt >= 3 || ![500, 503].includes(err.response?.status)) throw err
     }

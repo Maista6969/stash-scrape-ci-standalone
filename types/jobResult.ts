@@ -17,12 +17,13 @@ export interface jobResult {
   logs: logEntry[];
 }
 
-// the image is re-uploaded under each job's id, so its URL changes every scrape; history compares this instead
+// the stored image URL can change between scrapes of the same image (each upload is named after its job), so history compares this instead
 export interface imageInfo {
   hash: string;
   width: number | null; // null when image-size doesn't know the format
   height: number | null;
   bytes: number;
+  uploadedAt?: string; // when the stored file was uploaded, kept from the earlier job when its upload is reused; absent while the image is inline
 }
 
 export interface runnerInfo {

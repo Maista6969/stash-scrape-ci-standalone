@@ -33,13 +33,16 @@ const runScrapeJob = async (stash: StashApp, searchResult: { id: string, name: s
     const result = await stash.startScrape(url)
     return { result, logs: await stash.getLogs(start, new Date()), scraperVersion }
   })
-  const imageInfo = describeImage(result.result?.image)
+  let imageInfo = describeImage(result.result?.image)
   // replace image with CDN url
   if (result.result) {
     // a failed upload keeps the image inline rather than losing the whole scrape
-    const imageURL = await uploadImage(result.result.image ?? "", jobId)
+    const uploaded = await uploadImage(result.result.image ?? "", jobId, imageInfo)
       .catch(err => console.error(`Image upload for ${jobId} failed:`, err.message))
-    if (imageURL) result.result.image = imageURL
+    if (uploaded) {
+      result.result.image = uploaded.url
+      if (imageInfo) imageInfo = { ...imageInfo, uploadedAt: uploaded.uploadedAt }
+    }
   }
   return {
     jobId,
