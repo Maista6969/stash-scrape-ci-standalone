@@ -140,26 +140,28 @@ export const outdatedPackages = (installed: installedPackage[]): string[] =>
     .filter(pkg => pkg.source_package && pkg.source_package.version !== pkg.version)
     .map(pkg => `${pkg.package_id}@${pkg.source_package!.version}`)
 
-export const bareHost = (host: string) => host.toLowerCase().replace(/^www\./, "")
+// URL patterns are monitored separately because a site's page layouts (e.g. public and
+// members-area scenes) can break one at a time. Stash matches by substring, so when
+// patterns overlap the longest hit is the most specific one
+export const matchedPattern = (patterns: string[], url: string): string | null =>
+  patterns.reduce<string | null>((best, p) => url.includes(p) && p.length > (best?.length ?? -1) ? p : best, null)
 
-// per scraper package: how many monitored URLs it has and how many of its domains they reach
+// per scraper package: how many monitored URLs it has and how many of its URL patterns they reach
 export const coverage = (
-  scrapers: { scraperId: string, name: string, hosts: string[] }[],
+  scrapers: { scraperId: string, name: string, patterns: string[] }[],
   urls: { url: string, scraperId: string }[],
-): { scraperId: string, names: string[], hosts: number, coveredHosts: number, urls: number }[] => {
-  const packages = new Map<string, { names: string[], hosts: Set<string> }>()
-  for (const { scraperId, name, hosts } of scrapers) {
-    const pkg = packages.get(scraperId) ?? { names: [], hosts: new Set<string>() }
+): { scraperId: string, names: string[], patterns: number, coveredPatterns: number, urls: number }[] => {
+  const packages = new Map<string, { names: string[], patterns: Set<string> }>()
+  for (const { scraperId, name, patterns } of scrapers) {
+    const pkg = packages.get(scraperId) ?? { names: [], patterns: new Set<string>() }
     pkg.names.push(name)
-    for (const host of hosts) pkg.hosts.add(bareHost(host))
+    for (const pattern of patterns) pkg.patterns.add(pattern)
     packages.set(scraperId, pkg)
   }
-  return [...packages].map(([scraperId, { names, hosts }]) => {
+  return [...packages].map(([scraperId, { names, patterns }]) => {
     const own = urls.filter(u => u.scraperId === scraperId)
-    const reached = own.map(u => bareHost(new URL(u.url).hostname))
-    // patterns are often bare domains while the URLs sit on tour.* or members.* subdomains
-    const covered = [...hosts].filter(h => reached.some(r => r === h || r.endsWith(`.${h}`)))
-    return { scraperId, names, hosts: hosts.size, coveredHosts: covered.length, urls: own.length }
+    const covered = new Set(own.map(u => matchedPattern([...patterns], u.url)).filter(p => p !== null))
+    return { scraperId, names, patterns: patterns.size, coveredPatterns: covered.size, urls: own.length }
   })
 }
 

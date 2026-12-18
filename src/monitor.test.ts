@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { applySnooze, classify, nextBaseline, parseOverview, presentFields, isValidPackageId, pickDue, coverage, siblingFields, staleUrls, outdatedPackages } from "./monitor.js"
+import { applySnooze, classify, nextBaseline, parseOverview, presentFields, isValidPackageId, pickDue, coverage, matchedPattern, siblingFields, staleUrls, outdatedPackages } from "./monitor.js"
 
 test("presentFields ignores empty values", () => {
   assert.deepEqual(presentFields({ title: "a", details: "", tags: [], studio: { name: "s" }, code: null }), ["studio", "title"])
@@ -135,23 +135,32 @@ test("outdatedPackages lists packages behind their source index", () => {
   ]), ["A@2"])
 })
 
-test("coverage counts URLs and reached domains per package", () => {
+test("matchedPattern picks the longest pattern the URL contains", () => {
+  const patterns = ["houseofyre.com/scenes/", "houseofyre.com/access/scenes/", "site.com/", "site.com/video/"]
+  assert.equal(matchedPattern(patterns, "https://www.houseofyre.com/scenes/a_vids.html"), "houseofyre.com/scenes/")
+  assert.equal(matchedPattern(patterns, "https://houseofyre.com/access/scenes/a_vids.html"), "houseofyre.com/access/scenes/")
+  assert.equal(matchedPattern(patterns, "https://site.com/video/1"), "site.com/video/")
+  assert.equal(matchedPattern(patterns, "https://site.com/about"), "site.com/")
+  assert.equal(matchedPattern(patterns, "https://other.com/"), null)
+})
+
+test("coverage counts URLs and reached URL patterns per package", () => {
   const scrapers = [
-    { scraperId: "Net", name: "Net A", hosts: ["a.com", "www.b.com"] },
-    { scraperId: "Net", name: "Net B", hosts: ["c.com"] },
-    { scraperId: "Lone", name: "Lone", hosts: ["lone.com"] },
+    { scraperId: "Net", name: "Net A", patterns: ["a.com/scenes/", "a.com/access/scenes/"] },
+    { scraperId: "Net", name: "Net B", patterns: ["c.com/", "c.com/video/"] },
+    { scraperId: "Lone", name: "Lone", patterns: ["lone.com/"] },
   ]
   const urls = [
-    { url: "https://www.a.com/x", scraperId: "Net" },
-    { url: "https://a.com/y", scraperId: "Net" },
-    { url: "https://b.com/z", scraperId: "Net" },
-    { url: "https://tour.c.com/w", scraperId: "Net" },
-    { url: "https://notlone.com/1", scraperId: "Lone" },
+    { url: "https://www.a.com/scenes/x", scraperId: "Net" },
+    { url: "https://a.com/scenes/y", scraperId: "Net" },
+    // the broader c.com/ pattern stays uncovered: this URL is filed under the more specific one
+    { url: "https://tour.c.com/video/w", scraperId: "Net" },
+    { url: "https://lone.org/1", scraperId: "Lone" },
     { url: "https://lone.com/1", scraperId: "Other" },
   ]
   assert.deepEqual(coverage(scrapers, urls), [
-    { scraperId: "Net", names: ["Net A", "Net B"], hosts: 3, coveredHosts: 3, urls: 4 },
-    { scraperId: "Lone", names: ["Lone"], hosts: 1, coveredHosts: 0, urls: 1 },
+    { scraperId: "Net", names: ["Net A", "Net B"], patterns: 4, coveredPatterns: 2, urls: 3 },
+    { scraperId: "Lone", names: ["Lone"], patterns: 1, coveredPatterns: 0, urls: 1 },
   ])
 })
 

@@ -388,10 +388,10 @@
       function renderCoverage() {
         const counted = packages.filter((p) => !p.excluded);
         const withUrls = counted.filter((p) => p.urls).length;
-        const hosts = counted.reduce((n, p) => n + p.hosts, 0);
-        const covered = counted.reduce((n, p) => n + p.coveredHosts, 0);
+        const patterns = counted.reduce((n, p) => n + p.patterns, 0);
+        const covered = counted.reduce((n, p) => n + p.coveredPatterns, 0);
         document.getElementById("coverage-summary").textContent =
-          `Coverage: ${withUrls} of ${counted.length} scrapers · ${covered} of ${hosts} domains`;
+          `Coverage: ${withUrls} of ${counted.length} scrapers · ${covered} of ${patterns} URL patterns`;
 
         const query = document.getElementById("coverage-filter").value.trim().toLowerCase();
         const importableOnly = document.getElementById("importable-only").checked;
@@ -410,7 +410,7 @@
           el("div", { className: "mb-2", textContent: `${missing.length} scrapers without URLs` }),
           el("div", { className: "table-responsive", style: "max-height: 480px" },
             el("table", { className: "table table-sm align-middle mb-0" }, [
-              el("thead", {}, el("tr", {}, ["Scraper", "Domains", ""].map((h) => el("th", { textContent: h })))),
+              el("thead", {}, el("tr", {}, ["Scraper", "URL patterns", ""].map((h) => el("th", { textContent: h })))),
               el("tbody", {}, missing.map((p) => {
                 const action = el("td", { className: "text-end text-nowrap" });
                 if (p.excluded) {
@@ -434,7 +434,7 @@
                     el("span", { className: "group-name", textContent: p.scraperId }),
                     names.length ? el("span", { className: "text-secondary ms-2", textContent: names.join(", ") }) : null,
                   ]),
-                  el("td", { textContent: p.hosts }),
+                  el("td", { textContent: p.patterns }),
                   action,
                 ]);
               })),

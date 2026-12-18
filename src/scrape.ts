@@ -1,5 +1,5 @@
 import { getCachedResult, addResult, addPendingResult, completePendingResult, listMonitorUrls, addMonitorUrls, updateMonitorUrl } from "./db.js"
-import { bareHost, nextBaseline, presentFields, MIN_FIELDS } from "./monitor.js"
+import { matchedPattern, nextBaseline, presentFields, MIN_FIELDS } from "./monitor.js"
 import { StashApp } from "./stash-app.js"
 import { clearBrowserCookies } from "./cdp.js"
 import { genJobID, serialized, describeImage } from "./utils.js"
@@ -55,14 +55,14 @@ const runScrapeJob = async (stash: StashApp, searchResult: { id: string, name: s
   }
 }
 
-// a user's successful scrape of a domain the monitor doesn't cover yet seeds it, using the
+// a user's successful scrape matching a URL pattern the monitor doesn't cover yet seeds it, using the
 // scrape itself as the baseline; failed or empty scrapes are skipped since a bad URL looks the same as a broken scraper
 const autoMonitor = async (job: jobResult, url: string) => {
   if (job.error || presentFields(job.result as Record<string, unknown> | undefined).length < MIN_FIELDS) return
-  const host = bareHost(new URL(url).hostname)
-  if ((await listMonitorUrls()).some(u => bareHost(new URL(u.url).hostname) === host)) return
   const [scraper] = await searchScrapers(url)
   if (!scraper) return
+  const pattern = matchedPattern(scraper.sites, url)
+  if ((await listMonitorUrls()).some(u => matchedPattern(scraper.sites, u.url) === pattern)) return
   const scraped = job.result as any
   if (await addMonitorUrls([{
     url,
